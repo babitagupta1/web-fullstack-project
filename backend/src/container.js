@@ -5,6 +5,13 @@ import { AvatarController } from './controllers/avatar.controller.js';
 import { UsersController } from './controllers/users.controller.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createImageUpload } from './middleware/uploade.js';
+import {
+  securityHeaders,
+  corsPolicy,
+  verifyOrigin,
+  createApiRateLimit,
+  createAuthRateLimit,
+} from './middleware/security.js';
 import { prisma } from './db/prisma.js';
 import { createRedis } from './redis.js';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository.js';
@@ -18,7 +25,6 @@ import { UsersService } from './services/users.service.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
 
-// Select local disk or S3 storage based on configuration.
 function createStorage(uploads) {
   if (uploads.driver === 's3') {
     return new S3Storage(config.s3);
@@ -30,7 +36,6 @@ function createStorage(uploads) {
   });
 }
 
-// Composition root: creates and connects application dependencies.
 export function createContainer(overrides = {}) {
   const prismaClient =
     overrides.prisma ??
@@ -58,18 +63,20 @@ export function createContainer(overrides = {}) {
     {
       ...config.auth,
       ...overrides.auth,
-    },
+    }
   );
 
   const authService = new AuthService(usersService, tokenService);
 
   const githubClient = new GithubOAuthClient(
     { ...config.github, ...overrides.github },
-    { fetch: overrides.fetch },
+    { fetch: overrides.fetch }
   );
 
-  // Avatar and image upload dependencies.
-  const uploads = { ...config.uploads, ...overrides.uploads };
+  const uploads = {
+    ...config.uploads,
+    ...overrides.uploads,
+  };
 
   const storage = overrides.storage ?? createStorage(uploads);
 
@@ -79,7 +86,7 @@ export function createContainer(overrides = {}) {
     usersService,
     imageService,
     storage,
-    { maxBytes: uploads.maxBytes },
+    { maxBytes: uploads.maxBytes }
   );
 
   const avatarController = new AvatarController(avatarService);
@@ -98,12 +105,14 @@ export function createContainer(overrides = {}) {
     tokenService,
     authService,
     githubClient,
+
     authenticate: createAuthenticate(tokenService),
+
     usersController: new UsersController(usersService),
     authController: new AuthController(
       authService,
       usersService,
-      githubClient,
+      githubClient
     ),
 
     storage,
@@ -111,5 +120,12 @@ export function createContainer(overrides = {}) {
     avatarService,
     avatarController,
     avatarUpload,
+
+    // Security middleware
+    securityHeaders: securityHeaders(),
+    corsPolicy: corsPolicy(config.corsOrigins),
+    verifyOrigin: verifyOrigin(config.corsOrigins),
+    apiRateLimit: createApiRateLimit(config.apiRateLimit),
+    authRateLimit: createAuthRateLimit(config.authRateLimit),
   };
 }
