@@ -40,7 +40,7 @@ export function createUsersRouter(container) {
   router.patch(
     '/:id',
     requirePermission('users:update'),
-    validateBody(updateUserSchema, { partial: true }),
+    validateBody(updateUserSchema),
     c.update,
   );
 

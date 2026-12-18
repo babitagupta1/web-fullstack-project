@@ -1,24 +1,53 @@
-import { email, lowercase, object, password, pastDate, phone, string, trim } from './rules.js';
 
-const addressShape = {
-  street:     { required: true,  check: string({ max: 120 }) },
-  city:       { required: true,  check: string({ max: 80 }) },
-  postalCode: { required: false, check: string({ max: 20 }) },
-  country:    { required: true,  check: string({ max: 80 }) },
-};
+import { z } from 'zod';
 
-// NOTE: "role" is deliberately NOT here. Clients must never choose their own role.
-// New users are always "customer"; Topic 2.3 adds an admin-only endpoint to change roles.
-export const createUserSchema = {
-  firstName:   { required: true,  check: string({ max: 50 }), transform: trim },
-  lastName:    { required: true,  check: string({ max: 50 }), transform: trim },
-  email:       { required: true,  check: email(),             transform: lowercase },
-  password:    { required: true,  check: password() },
-  phone:       { required: false, check: phone(),             transform: trim },
-  dateOfBirth: { required: false, check: pastDate() },
-  address:     { required: false, check: object(addressShape) },
-};
+const name = z.string()
+  .trim()
+  .min(1)
+  .max(50)
+  .regex(/^[\p{L}\p{M}' .-]+$/u);
 
-// Profile updates: same fields minus password (password changes get their own flow in Topic 2.3).
-const { password: _omitPassword, ...updatableFields } = createUserSchema;
-export const updateUserSchema = updatableFields;
+const email = z.string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email());
+
+const password = z.string()
+  .min(8)
+  .max(72)
+  .regex(/[A-Za-z]/, 'Must contain at least one letter')
+  .regex(/[0-9]/, 'Must contain at least one number');
+
+const phone = z.string()
+  .trim()
+  .regex(/^\+?[0-9][0-9\s-]{6,19}$/);
+
+const pastDate = z.iso.date()
+  .refine(value => new Date(value) < new Date(), {
+    message: 'Date must be in the past',
+  });
+
+const addressSchema = z.strictObject({
+  street: z.string().trim().min(1).max(120),
+  city: z.string().trim().min(1).max(80),
+  postalCode: z.string().trim().max(20).optional(),
+  country: z.string().trim().min(1).max(80),
+});
+
+export const createUserSchema = z.strictObject({
+  firstName: name,
+  lastName: name,
+  email,
+  password,
+  phone: phone.optional(),
+  dateOfBirth: pastDate.optional(),
+  address: addressSchema.optional(),
+});
+
+export const updateUserSchema = createUserSchema
+  .omit({ password: true })
+  .partial()
+  .refine(data => Object.keys(data).length > 0, {
+    message: 'Provide at least one field to update',
+  });
